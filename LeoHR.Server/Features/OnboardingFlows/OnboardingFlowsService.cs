@@ -27,6 +27,7 @@ public class OnboardingFlowsService(
     private const string TaskResourceName = OnboardingTaskQueries.TaskResourceName;
     private const int StartDateWindowYears = 1;
     private const string StartDateOutOfRangeMessage = "Start date must be within one year of today.";
+    private const int StartingSoonWindowDays = 7;
 
     private readonly OnboardingFlowData data = new(db, employeeLookup, employeeApi, logger);
     private readonly OnboardingTaskQueries taskQueries = new(db, employeeLookup, employeeApi, logger);
@@ -44,6 +45,42 @@ public class OnboardingFlowsService(
         FlowWarningContext warningContext = await data.LoadWarningContext();
         HashSet<int> tasksWithFields = await data.ResolveTaskIdsWithFields(flows);
         return [.. flows.Select(f => OnboardingFlowMapper.MapToDto(f, names, warningContext, types, tasksWithFields))];
+    }
+
+    public async Task<Result<PagedResult<StartingSoonFlowDto>>> GetStartingSoon(StartingSoonFlowFilterModel filter)
+    {
+        if (filter.Today is not DateOnly today)
+        {
+            return Result.Fail(new BusinessRuleError("Today is required.", nameof(StartingSoonFlowFilterModel.Today)));
+        }
+
+        DateOnly lastDay = today.AddDays(StartingSoonWindowDays);
+        IQueryable<OnboardingFlowEntity> query = db.OnboardingFlows
+            .AsNoTracking()
+            .Where(f => f.StartDate >= today && f.StartDate <= lastDay);
+
+        if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
+        {
+            string term = filter.SearchTerm.Trim().ToLower();
+            List<string> responsibleIds = await employeeLookup.SearchIdsByNameAsync(term);
+            query = query.Where(f => f.FullName.ToLower().Contains(term) || responsibleIds.Contains(f.ResponsiblePersonId));
+        }
+
+        int totalCount = await query.CountAsync();
+        var rows = await query
+            .OrderBy(f => f.StartDate)
+            .ThenBy(f => f.Id)
+            .Page(filter)
+            .Select(f => new { f.Id, f.FullName, f.StartDate, f.ResponsiblePersonId })
+            .ToListAsync();
+        Dictionary<string, string> names = await employeeLookup.GetNamesByIdsAsync(rows.Select(r => r.ResponsiblePersonId));
+
+        List<StartingSoonFlowDto> items = [.. rows.Select(r => new StartingSoonFlowDto(
+            r.Id,
+            r.FullName,
+            r.StartDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+            names.GetValueOrDefault(r.ResponsiblePersonId, string.Empty)))];
+        return Result.Ok(new PagedResult<StartingSoonFlowDto>(items, totalCount));
     }
 
     public async Task<Result<OnboardingFlowDto>> GetById(int id)
