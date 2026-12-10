@@ -1,6 +1,7 @@
 using FluentResults;
 
 using LeoHR.Server.Features.OnboardingTypes.Dto;
+using LeoHR.Server.Shared.Models.Filter;
 
 namespace LeoHR.Server.Features.OnboardingTypes;
 
@@ -12,7 +13,7 @@ public interface IOnboardingTypesService
 
     Task<Result<OnboardingTypeDetailDto>> GetById(int id);
 
-    Task<Result<List<TypeFlowDto>>> GetFlows(int id);
+    Task<Result<PagedResult<TypeFlowDto>>> GetFlows(int id, BaseFilterModel filter);
 
     Task<Result<OnboardingTypeDto>> Create(SaveTypeRequest request);
 

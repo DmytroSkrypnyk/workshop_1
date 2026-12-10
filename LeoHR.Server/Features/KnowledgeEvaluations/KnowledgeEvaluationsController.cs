@@ -3,10 +3,10 @@ using FluentResults;
 using LeoHR.Server.Shared.Extensions;
 using LeoHR.Server.Shared.Extensions.Authentication;
 using LeoHR.Server.Shared.FeatureFlags;
+using LeoHR.Server.Shared.Models.Filter;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.FeatureManagement.Mvc;
 
 namespace LeoHR.Server.Features.KnowledgeEvaluations;
@@ -27,10 +27,10 @@ public class KnowledgeEvaluationsController(IKnowledgeEvaluationsService service
 
     [HttpGet("overdue")]
     [Authorize(Policy = nameof(Policies.Manage))]
-    public async Task<ActionResult<List<OverdueKnowledgeEvaluationDto>>> GetOverdue(
-        [FromQuery, BindRequired] DateOnly today)
+    public async Task<ActionResult<PagedResult<OverdueKnowledgeEvaluationDto>>> GetOverdue(
+        [FromQuery] OverdueKnowledgeEvaluationFilterModel filter)
     {
-        Result<List<OverdueKnowledgeEvaluationDto>> result = await service.GetOverdue(today);
+        Result<PagedResult<OverdueKnowledgeEvaluationDto>> result = await service.GetOverdue(filter);
         return result.ToActionResult();
     }
 

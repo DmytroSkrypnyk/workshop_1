@@ -5,6 +5,7 @@ using FluentResults;
 using LeoHR.Server.Features.OnboardingTypes.Dto;
 using LeoHR.Server.Models.Entities.LeoHr;
 using LeoHR.Server.Shared.Data;
+using LeoHR.Server.Shared.Models.Filter;
 using LeoHR.Server.Shared.Onboarding;
 using LeoHR.Server.Shared.Results.Errors;
 
@@ -75,22 +76,34 @@ public partial class OnboardingTypesService(LeoHrDbContext db) : IOnboardingType
             [.. type.Templates.OrderBy(t => t.TemplateId).Select(t => new TypeTemplateSelectionDto(t.TemplateId, t.IsEnabled))]));
     }
 
-    public async Task<Result<List<TypeFlowDto>>> GetFlows(int id)
+    public async Task<Result<PagedResult<TypeFlowDto>>> GetFlows(int id, BaseFilterModel filter)
     {
         if (!await db.OnboardingTypes.AnyAsync(t => t.Id == id))
         {
             return Result.Fail(new NotFoundError(ResourceName, id));
         }
 
-        List<TypeFlowDto> flows = await db.OnboardingFlows
+        IQueryable<OnboardingFlowEntity> query = db.OnboardingFlows
             .AsNoTracking()
-            .Where(f => f.OnboardingTypeId == id)
+            .Where(f => f.OnboardingTypeId == id);
+
+        if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
+        {
+            string term = filter.SearchTerm.Trim().ToLower();
+            query = query.Where(f => f.FullName.ToLower().Contains(term));
+        }
+
+        int totalCount = await query.CountAsync();
+        var rows = await query
             .OrderByDescending(f => f.StartDate)
             .ThenByDescending(f => f.Id)
-            .Select(f => new TypeFlowDto(f.Id, f.FullName, f.StartDate))
+            .Page(filter)
+            .Select(f => new { f.Id, f.FullName, f.StartDate })
             .ToListAsync();
 
-        return Result.Ok(flows);
+        List<TypeFlowDto> items = [.. rows.Select(r =>
+            new TypeFlowDto(r.Id, r.FullName, r.StartDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc)))];
+        return Result.Ok(new PagedResult<TypeFlowDto>(items, totalCount));
     }
 
     public async Task<Result<OnboardingTypeDto>> Create(SaveTypeRequest request)
