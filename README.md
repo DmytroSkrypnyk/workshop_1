@@ -16,9 +16,9 @@ from `LeoHrDbContext` and writes to them only through the owning slice. Full gui
 
 ### Two databases
 
-| Context | Database | Access |
-|---|---|---|
-| `LeoHrDbContext` | PostgreSQL (local Docker in dev) | read/write, snake_case, EF migrations applied on startup |
+| Context                 | Database                                            | Access                                                                                   |
+| ----------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `LeoHrDbContext`        | PostgreSQL (local Docker in dev)                    | read/write, snake_case, EF migrations applied on startup                                 |
 | `TimeTrackingDbContext` | external SQL Server (`leobit.database.windows.net`) | **read-only** — `SaveChanges` throws; source of employee and time-report data; needs VPN |
 
 `LeoHrDbContext.SaveChangesAsync` fills audit fields (`CreatedAt`/`CreatedById`/`UpdatedAt`/`UpdatedBy`)
@@ -134,10 +134,10 @@ Then open each file and fill in the TimeTracking connection string:
 }
 ```
 
-| Secrets file | Environment | Database |
-|---|---|---|
-| `secrets.Test.json` | Local dev / Test server | LeobitTimetrackingTest |
-| `secrets.Production.json` | Production | LeobitTimetracking |
+| Secrets file              | Environment             | Database               |
+| ------------------------- | ----------------------- | ---------------------- |
+| `secrets.Test.json`       | Local dev / Test server | LeobitTimetrackingTest |
+| `secrets.Production.json` | Production              | LeobitTimetracking     |
 
 The `LeoHr` connection string is already pre-configured in `appsettings.Test.json` and points to the local Docker container — no manual setup needed.
 
@@ -156,6 +156,7 @@ git status
 Open `LeoHR.slnx` in Visual Studio and press **F5**.
 
 Visual Studio will:
+
 1. Start the .NET backend on `https://localhost:7019`
 2. Automatically start the Angular dev server on `https://localhost:5002`
 3. Open the browser
@@ -176,16 +177,15 @@ Then open `https://localhost:5002` in the browser.
 
 ## Environment summary
 
-| Environment | `ASPNETCORE_ENVIRONMENT` | Identity Server | Database |
-|---|---|---|---|
-| Local dev / Test server | `Test` | test.identity.leobit.co | LeobitTimetrackingTest |
-| Production | `Production` | identity.leobit.co | LeobitTimetracking |
+| Environment             | `ASPNETCORE_ENVIRONMENT` | Identity Server         | Database               |
+| ----------------------- | ------------------------ | ----------------------- | ---------------------- |
+| Local dev / Test server | `Test`                   | test.identity.leobit.co | LeobitTimetrackingTest |
+| Production              | `Production`             | identity.leobit.co      | LeobitTimetracking     |
 
 ## Angular builds
 
-| Command | Description |
-|---|---|
-| `ng serve` | Local dev (uses `environment.ts`) |
-| `ng build` | Production build (uses `environment.prod.ts`) |
-| `ng build --configuration=test` | Test build (uses `environment.test.ts`) |
-
+| Command                         | Description                                   |
+| ------------------------------- | --------------------------------------------- |
+| `ng serve`                      | Local dev (uses `environment.ts`)             |
+| `ng build`                      | Production build (uses `environment.prod.ts`) |
+| `ng build --configuration=test` | Test build (uses `environment.test.ts`)       |
