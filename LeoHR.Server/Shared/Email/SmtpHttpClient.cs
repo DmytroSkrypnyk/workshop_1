@@ -44,20 +44,18 @@ public class SmtpHttpClient(
             string[] filtered = [.. to.Where(allowed.Contains)];
             string[] filteredCopies = [.. copies.Where(allowed.Contains)];
 
-            string[] dropped = [.. to.Concat(copies).Except(filtered.Concat(filteredCopies), StringComparer.OrdinalIgnoreCase)];
-            if (dropped.Length > 0)
+            int droppedCount = to.Concat(copies)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Count(address => !allowed.Contains(address));
+            if (droppedCount > 0)
             {
-                logger.LogInformation(
-                    "Email whitelist active — dropping non-whitelisted recipients {Dropped} for subject {Subject}",
-                    string.Join(", ", dropped), subject);
+                logger.LogInformation("Email whitelist active — dropping {DroppedCount} non-whitelisted recipients", droppedCount);
             }
 
             // CC alone is never sent: the body is written for the To recipient.
             if (filtered.Length == 0)
             {
-                logger.LogInformation(
-                    "Email whitelist active — no whitelisted To recipients for subject {Subject}; skipping send.",
-                    subject);
+                logger.LogInformation("Email whitelist active — no whitelisted To recipients; skipping send.");
                 return Result.Ok();
             }
 
@@ -98,8 +96,9 @@ public class SmtpHttpClient(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Failed to send email to {Recipients} (+{CcCount} in CC) with subject {Subject}",
-                string.Join(", ", to), copies.Length, subject);
+            // No exception message: the SMTP server's reply in it can quote a sender or recipient address (rule 12).
+            logger.LogError("Failed to send email to {ToCount} recipients (+{CcCount} in CC): {ExceptionType} {SmtpStatus}",
+                to.Length, copies.Length, ex.GetType().Name, (ex as SmtpException)?.StatusCode);
             Error error = IsMailServerFailure(ex)
                 ? new ServiceUnavailableError("The email server is unavailable. Try again later.")
                 : new Error("Failed to send email.");

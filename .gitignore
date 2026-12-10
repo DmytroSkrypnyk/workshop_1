@@ -18,3 +18,6 @@ TestResults/
 # Secrets - any secrets.*.json anywhere (real credentials); only the template is committed
 secrets.*.json
 !secrets.template.json
+
+# MSBuild on macOS/Linux writes obj\Debug\ as one literal folder name
+obj\\*

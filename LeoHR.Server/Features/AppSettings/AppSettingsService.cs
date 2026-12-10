@@ -2,6 +2,7 @@ using System.Security.Claims;
 
 using FluentResults;
 
+using LeoHR.Server.Features.AppSettings.Dto;
 using LeoHR.Server.Models.Entities.LeoHr;
 using LeoHR.Server.Shared.Data;
 using LeoHR.Server.Shared.Employees;
@@ -12,15 +13,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace LeoHR.Server.Features.AppSettings;
 
-public interface IAppSettingsFeatureService
-{
-    Task<Result<EmployeeHistorySettingsDto>> GetEmployeeHistorySettings(ClaimsPrincipal user);
-    Task<Result> SaveEmployeeHistorySettings(ClaimsPrincipal user, SaveEmployeeHistorySettingsRequest request);
-    Task<Result<PromotionDefaultHolderDto>> GetPromotionDefaultHolder(ClaimsPrincipal user);
-    Task<Result> SavePromotionDefaultHolder(ClaimsPrincipal user, SavePromotionDefaultHolderRequest request);
-}
-
-public class AppSettingsService(LeoHrDbContext db, IEmployeeLookup employeeLookup) : IAppSettingsFeatureService
+public class AppSettingsService(LeoHrDbContext db, IEmployeeLookup employeeLookup) : IAppSettingsService
 {
     private const string MissingUserIdMessage = "The signed-in user has no id.";
 

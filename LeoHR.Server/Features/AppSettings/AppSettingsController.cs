@@ -1,5 +1,6 @@
 using FluentResults;
 
+using LeoHR.Server.Features.AppSettings.Dto;
 using LeoHR.Server.Shared.Extensions;
 using LeoHR.Server.Shared.Extensions.Authentication;
 
@@ -11,7 +12,7 @@ namespace LeoHR.Server.Features.AppSettings;
 [ApiController]
 [Route("api/settings")]
 [Authorize(Policy = nameof(Policies.Manage))]
-public class AppSettingsController(IAppSettingsFeatureService appSettingsService) : ControllerBase
+public class AppSettingsController(IAppSettingsService appSettingsService) : ControllerBase
 {
     [HttpGet("employee-history")]
     public async Task<ActionResult<EmployeeHistorySettingsDto>> GetEmployeeHistorySettings()

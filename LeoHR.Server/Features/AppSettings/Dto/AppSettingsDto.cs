@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
-namespace LeoHR.Server.Features.AppSettings;
+namespace LeoHR.Server.Features.AppSettings.Dto;
 
 public record EmployeeHistorySettingsDto(
     bool ShowManager,

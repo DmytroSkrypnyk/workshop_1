@@ -60,8 +60,7 @@ builder.Services.AddScoped<IKnowledgeEvaluationsService, KnowledgeEvaluationsSer
 builder.Services.Configure<PromotionsOptions>(builder.Configuration.GetSection(PromotionsOptions.SectionName));
 builder.Services.AddHostedService<MissingPromotionsJob>();
 builder.Services.AddHostedService<PromotionReadyEmailJob>();
-builder.Services.AddScoped<AppSettingsService>();
-builder.Services.AddScoped<IAppSettingsFeatureService>(sp => sp.GetRequiredService<AppSettingsService>());
+builder.Services.AddScoped<IAppSettingsService, AppSettingsService>();
 builder.Services.AddScoped<IEmailTemplatesService, EmailTemplatesService>();
 builder.Services.AddScoped<IActivitiesService, ActivitiesService>();
 builder.Services.AddScoped<IPromotionCriteriaService, PromotionCriteriaService>();

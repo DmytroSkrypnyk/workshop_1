@@ -2,7 +2,7 @@
 
 This document explains **how the backend is organized, why, and how to add new code**.
 
-If you just want the rules, see `CLAUDE.md` at the repo root.
+If you just want the rules, see `AGENTS.md` at the repo root.
 
 ---
 
@@ -69,12 +69,13 @@ LeoHR.Server/
 │   ├── EmailTemplates/
 │   └── AppSettings/               ← Same pattern, even for cross-cutting features
 ├── Shared/                        ← Everything cross-feature (behavior AND passive types)
-│   ├── Data/                      ← LeoHrDbContext, TimeTrackingDbContext
-│   ├── Employees/                 ← IEmployeeApiClient, IEmployeeLookup (Employee API)
+│   ├── Data/                      ← LeoHrDbContext
+│   ├── Employees/                 ← IEmployeeApiClient, IEmployeeLookup, EmployeeRef (Employee API)
 │   ├── EmployeeActivities/        ← IPromotionActivities (a write the EmployeeActivities slice owns)
-│   ├── Email/                     ← IEmailSender + impl
-│   ├── Auth/                      ← auth helpers
-│   └── Dto/                       ← cross-slice passive DTOs (e.g. EmployeeRef)
+│   ├── Email/                     ← IEmailService, ISmtpHttpClient + impl
+│   ├── Extensions/                ← ResultExtensions, Authentication/ (policies, claims)
+│   ├── Results/Errors/            ← NotFoundError, BusinessRuleError, DuplicateResourceError, …
+│   └── Models/Filter/             ← BaseFilterModel, PagedResult<T>
 ├── Models/Entities/               ← EF Core entities (shared)
 ├── Migrations/
 ├── Program.cs
@@ -98,7 +99,7 @@ At our size it adds ceremony without value. Everything that isn't a feature slic
 | DbContext, auth, email, caching | `Shared/<Concern>/` |
 | Reading another slice's data | A query on `LeoHrDbContext` in your own service — no interface |
 | A write another slice owns, or a business rule 2+ slices reuse | `Shared/<Concern>/I<Name>.cs`, implemented by a dedicated `<Purpose>Service` in the owning slice — never its main `<Feature>Service` |
-| DTO used by 2+ slices | `Shared/Dto/` |
+| DTO used by 2+ slices | `Shared/<Concern>/` next to the code it belongs to (e.g. `Shared/Employees/EmployeeRef.cs`) |
 
 ---
 
@@ -109,10 +110,9 @@ At our size it adds ceremony without value. Everything that isn't a feature slic
 ```csharp
 public interface IPromotionsService
 {
-    Task<List<PromotionDto>> GetAllAsync();
-    Task<PromotionDto> CreateAsync(CreatePromotionRequest request);
-    Task<PromotionDetailDto?> GetDetailAsync(int id);
-    Task<bool> ToggleStepAsync(int stepId, bool isDone);
+    Task<Result<PagedResult<PromotionDto>>> GetAll(ClaimsPrincipal user, PromotionFilterModel? filter = null);
+    Task<Result<PromotionDto>> Create(CreatePromotionRequest request, ClaimsPrincipal user);
+    Task<Result<PromotionDetailDto>> GetDetailByPromotionId(int id, ClaimsPrincipal user);
 }
 ```
 
@@ -122,24 +122,20 @@ public interface IPromotionsService
 public class PromotionsService(LeoHrDbContext db, IEmployeeLookup employeeLookup)
     : IPromotionsService
 {
-    public async Task<List<PromotionDto>> GetAllAsync()
+    public async Task<Result<PromotionDetailDto>> GetDetailByPromotionId(int id, ClaimsPrincipal user)
     {
-        return await db.Promotions
-            .Select(p => new PromotionDto(p.Id, p.FromRole, p.ToRole))
-            .ToListAsync();
-    }
+        PromotionEntity? promotion = await db.Promotions.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
+        if (promotion is null) return Result.Fail(new NotFoundError("Promotion", id));
 
-    public async Task<PromotionDto> CreateAsync(CreatePromotionRequest req)
-    {
-        var p = new Promotion { EmployeeId = req.EmployeeId, FromRole = req.FromRole, ToRole = req.ToRole };
-        db.Promotions.Add(p);
-        await db.SaveChangesAsync();
-        return new PromotionDto(p.Id, p.FromRole, p.ToRole);
+        return await BuildDetail(promotion, user);
     }
 
     // ... more methods as new use cases appear
 }
 ```
+
+Services return `Result`/`Result<T>` (FluentResults). Lists take a filter derived from `BaseFilterModel` and
+return `PagedResult<T>`.
 
 ### `Features/Promotions/Dto/PromotionDto.cs`
 
@@ -159,27 +155,29 @@ public record CreatePromotionRequest(
 ```csharp
 [ApiController]
 [Route("api/[controller]")]
-public class PromotionsController(IPromotionsService service) : ControllerBase
+[Authorize]
+public class PromotionsController(IPromotionsService promotionsService) : ControllerBase
 {
     [HttpGet]
-    public Task<List<PromotionDto>> GetAll() => service.GetAllAsync();
+    public async Task<ActionResult<PagedResult<PromotionDto>>> GetAll([FromQuery] PromotionFilterModel filter)
+    {
+        Result<PagedResult<PromotionDto>> result = await promotionsService.GetAll(User, filter);
+        return result.ToActionResult();
+    }
 
     [HttpPost]
-    public Task<PromotionDto> Create([FromBody] CreatePromotionRequest req) =>
-        service.CreateAsync(req);
-
-    [HttpGet("{id:int}")]
-    public async Task<IActionResult> GetDetail(int id)
+    [Authorize(Policy = nameof(Policies.Manage))]
+    public async Task<ActionResult<PromotionDto>> Create([FromBody] CreatePromotionRequest request)
     {
-        var detail = await service.GetDetailAsync(id);
-        return detail is null ? NotFound() : Ok(detail);
+        Result<PromotionDto> result = await promotionsService.Create(request, User);
+        return result.ToActionResult();
     }
 }
 ```
 
 Rules:
 - One controller action per use case.
-- The action only calls the service and returns the result.
+- The action only calls the service and returns `result.ToActionResult()`.
 - No business logic in controllers.
 
 ---
@@ -191,11 +189,10 @@ In `Program.cs`:
 ```csharp
 builder.Services.AddScoped<IPromotionsService, PromotionsService>();
 builder.Services.AddScoped<IEmployeesService, EmployeesService>();
-builder.Services.AddScoped<IOnboardingService, OnboardingService>();
+builder.Services.AddScoped<IOnboardingFlowsService, OnboardingFlowsService>();
 // one line per feature service
 
 builder.Services.AddScoped<IPromotionActivities, PromotionActivitiesService>();
-builder.Services.AddScoped<IEmailSender, EmailSender>();
 ```
 
 ---
@@ -262,8 +259,8 @@ depending on the owner's whole slice, and it also rules out DI cycles between sl
 ### Example: passive shared DTO
 
 ```csharp
-// Shared/Dto/EmployeeRef.cs
-public record EmployeeRef(string Id, string FirstName, string LastName);
+// Shared/Employees/EmployeeRef.cs
+public record EmployeeRef(string Id, string FirstName, string LastName, string Email /* , ... */);
 ```
 
 No behavior, no DI, just a shape reused by multiple slices.
@@ -428,9 +425,12 @@ If/when validation becomes too complex for attributes, we'll consider FluentVali
 
 ## 11. Error handling
 
-- Throw domain-meaningful exceptions (`NotFoundException`, `FeatureDisabledException`, etc.).
-- A global exception middleware (in `Shared/`) translates them to proper HTTP responses.
-- Services return plain result types or `bool` for found/not-found flags — controllers decide the HTTP shape.
+- Services return `Result`/`Result<T>` (FluentResults) and fail with an error from `Shared/Results/Errors/`;
+  they don't throw for expected failures.
+- Controllers call `.ToActionResult()` (`Shared/Extensions/ResultExtensions.cs`), which maps the first error to the
+  status code: `NotFoundError` → 404, `ForbiddenError` → 403, `DuplicateResourceError` → 409,
+  `ServiceUnavailableError` → 503, anything else (`BusinessRuleError`) → 400.
+- 409 is only for duplicates; don't add another error class for it.
 
 ---
 
@@ -461,13 +461,13 @@ Duplicate it — a query stays in each slice that runs it. Only a business rule 
 No. Read its tables directly from `LeoHrDbContext`; for a write, call the `Shared/` interface the owning slice implements on a dedicated `<Purpose>Service` (section 7). An interface forwarded to the owner's main service still counts as calling it.
 
 **Q: Where do DTOs returned to the frontend go?**
-In `Features/<Feature>/Dto/`. If the same DTO is returned by many slices, move it to `Shared/Dto/`.
+In `Features/<Feature>/Dto/`. If the same DTO is returned by many slices, move it to `Shared/<Concern>/`.
 
 **Q: Do I still need the top-level `Services/` folder?**
 No. Existing services are being migrated into slices. Don't add new ones there.
 
 **Q: Do I still need `Models/Dto/`?**
-No for slice-specific DTOs — those live in the slice's `Dto/` folder. Yes only if a DTO is genuinely cross-slice; prefer `Shared/Dto/` in that case.
+No for slice-specific DTOs — those live in the slice's `Dto/` folder. Yes only if a DTO is genuinely cross-slice; put it in `Shared/<Concern>/` in that case.
 
 **Q: When do we split `Shared/` into `Infrastructure/` + `Shared/`?**
 When `Shared/` passes ~15–20 files and the "external adapters vs. passive types" distinction starts mattering. Not yet.
