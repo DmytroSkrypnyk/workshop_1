@@ -80,9 +80,10 @@ migration — see `LeoHR.Server/README.md`.
 ### Auth
 
 OIDC against Leobit IdentityServer (`test.identity.leobit.co` / `identity.leobit.co`). Client uses
-`angular-oauth2-oidc`; server uses JwtBearer (`AddLeoHRAuthentication`). Two authorization policies:
-`Policies.Default` (the default policy) and `Policies.Manage`. Controllers are `[Authorize]`; manage-only
-actions add `[Authorize(Policy = nameof(Policies.Manage))]`.
+`angular-oauth2-oidc`; server uses JwtBearer (`AddLeoHRAuthentication`). Policies live in
+`Shared/Extensions/Authentication/Policies.cs`: `Default`, `ManageRead`, `Manage`, `ManageAdmin`, `OnboardingTasks`,
+`OnboardingWrite`, `OnboardingAdmin`, `Integrations`. Controllers are `[Authorize]` or carry a class-level policy;
+actions narrow it with `[Authorize(Policy = nameof(Policies.X))]`. See `.claude/rules/backend/authorization.md`.
 
 ### Backend — Vertical Slice Architecture
 
@@ -154,5 +155,7 @@ LeoHR.Server/
 7. **Audited entities inherit `BaseAuditableEntity`**; never set its fields by hand.
 8. **Comments:** one line for a non-obvious *why*. Never describe UI behaviour.
 9. **HR-editable seed data** goes in raw SQL in a migration's `Up()`, not `HasData` (a later seed change overwrites HR's edits). `HasData` is only for read-only lists.
-10. **API dates are UTC `DateTime`:** every date in a response is a `DateTime` in UTC (ISO 8601 with `Z`); the client converts it to local time for display. Don't return `DateOnly`.
-11. **List endpoints are paged:** take a filter model derived from `BaseFilterModel` (`PageNumber`, `PageSize`) `[FromQuery]` and return `PagedResult<T>` (`Shared/Models/Filter/`). Never return a bare `List<T>`.
+10. **Calendar days are `DateOnly`, moments are UTC `DateTime`:** a start date, due date or evaluation date goes out as `DateOnly` (`"2026-11-19"`); a timestamp (`CreatedAt`, `DoneAt`) as UTC `DateTime` with `Z`. "Today" comes from the client, never the server clock. See `.claude/rules/backend/api-dates.md`.
+11. **Page only growing lists:** promotions, employees and similar take a `BaseFilterModel`-derived filter `[FromQuery]` and return `PagedResult<T>`. Small bounded lists (a type's flows, overdue evaluations) return a plain `List<T>`. See `.claude/rules/backend/list-endpoints.md`.
+
+Task-specific notes from the tech lead override these rules. See `.claude/rules/workflow/tasks.md`.
