@@ -3,7 +3,6 @@ using FluentResults;
 using LeoHR.Server.Features.OnboardingTypes.Dto;
 using LeoHR.Server.Shared.Extensions;
 using LeoHR.Server.Shared.Extensions.Authentication;
-using LeoHR.Server.Shared.Models.Filter;
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -38,9 +37,9 @@ public class OnboardingTypesController(IOnboardingTypesService service) : Contro
 
     [HttpGet("{id:int}/flows")]
     [Authorize(Policy = nameof(Policies.OnboardingAdmin))]
-    public async Task<ActionResult<PagedResult<TypeFlowDto>>> GetFlows(int id, [FromQuery] BaseFilterModel filter)
+    public async Task<ActionResult<List<TypeFlowDto>>> GetFlows(int id)
     {
-        Result<PagedResult<TypeFlowDto>> result = await service.GetFlows(id, filter);
+        Result<List<TypeFlowDto>> result = await service.GetFlows(id);
         return result.ToActionResult();
     }
 

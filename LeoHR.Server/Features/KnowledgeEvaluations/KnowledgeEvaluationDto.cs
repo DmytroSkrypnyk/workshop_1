@@ -1,7 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 
 using LeoHR.Server.Models.Entities.LeoHr;
-using LeoHR.Server.Shared.Models.Filter;
 
 namespace LeoHR.Server.Features.KnowledgeEvaluations;
 
@@ -20,12 +19,7 @@ public record KnowledgeEvaluationDto(
     string? Link
 );
 
-public record OverdueKnowledgeEvaluationDto(int Id, string EmployeeName, DateTime EvaluationDate);
-
-/// <remarks><c>Today</c> is HR's local date; the server runs in UTC.</remarks>
-public record OverdueKnowledgeEvaluationFilterModel(
-    [Required] DateOnly? Today = null
-) : BaseFilterModel;
+public record OverdueKnowledgeEvaluationDto(int Id, string EmployeeName, DateOnly EvaluationDate);
 
 public record RequestKnowledgeEvaluationRequest(
     DateOnly RequestedDate,

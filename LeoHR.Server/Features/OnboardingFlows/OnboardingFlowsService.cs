@@ -47,40 +47,24 @@ public class OnboardingFlowsService(
         return [.. flows.Select(f => OnboardingFlowMapper.MapToDto(f, names, warningContext, types, tasksWithFields))];
     }
 
-    public async Task<Result<PagedResult<StartingSoonFlowDto>>> GetStartingSoon(StartingSoonFlowFilterModel filter)
+    // "today" comes from the client: the window follows HR's local date, and the server runs in UTC.
+    public async Task<Result<List<StartingSoonFlowDto>>> GetStartingSoon(DateOnly today)
     {
-        if (filter.Today is not DateOnly today)
-        {
-            return Result.Fail(new BusinessRuleError("Today is required.", nameof(StartingSoonFlowFilterModel.Today)));
-        }
-
         DateOnly lastDay = today.AddDays(StartingSoonWindowDays);
-        IQueryable<OnboardingFlowEntity> query = db.OnboardingFlows
+        var rows = await db.OnboardingFlows
             .AsNoTracking()
-            .Where(f => f.StartDate >= today && f.StartDate <= lastDay);
-
-        if (!string.IsNullOrWhiteSpace(filter.SearchTerm))
-        {
-            string term = filter.SearchTerm.Trim().ToLower();
-            List<string> responsibleIds = await employeeLookup.SearchIdsByNameAsync(term);
-            query = query.Where(f => f.FullName.ToLower().Contains(term) || responsibleIds.Contains(f.ResponsiblePersonId));
-        }
-
-        int totalCount = await query.CountAsync();
-        var rows = await query
+            .Where(f => f.StartDate >= today && f.StartDate <= lastDay)
             .OrderBy(f => f.StartDate)
             .ThenBy(f => f.Id)
-            .Page(filter)
             .Select(f => new { f.Id, f.FullName, f.StartDate, f.ResponsiblePersonId })
             .ToListAsync();
         Dictionary<string, string> names = await employeeLookup.GetNamesByIdsAsync(rows.Select(r => r.ResponsiblePersonId));
 
-        List<StartingSoonFlowDto> items = [.. rows.Select(r => new StartingSoonFlowDto(
+        return Result.Ok<List<StartingSoonFlowDto>>([.. rows.Select(r => new StartingSoonFlowDto(
             r.Id,
             r.FullName,
-            r.StartDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
-            names.GetValueOrDefault(r.ResponsiblePersonId, string.Empty)))];
-        return Result.Ok(new PagedResult<StartingSoonFlowDto>(items, totalCount));
+            r.StartDate,
+            names.GetValueOrDefault(r.ResponsiblePersonId, string.Empty)))]);
     }
 
     public async Task<Result<OnboardingFlowDto>> GetById(int id)
